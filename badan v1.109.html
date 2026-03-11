@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Elite - Market Editor</title>
+    <style>
+        @import url('https://fonts.googleapis.com');
+        
+        :root {
+            --bg: #030712; --surface: #111827; --primary: #3b82f6; --accent: #10b981;
+            --danger: #ef4444; --text: #f9fafb; --text-muted: #9ca3af; --border: #1f2937;
+        }
+
+        /* Tema Warna Berkelas */
+        body.theme-crypto { --primary: #3b82f6; --chart-bg: rgba(59, 130, 246, 0.05); }
+        body.theme-stocks { --primary: #10b981; --chart-bg: rgba(16, 185, 129, 0.05); }
+        body.theme-gold { --primary: #f59e0b; --chart-bg: rgba(245, 158, 11, 0.05); }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: 'Inter', sans-serif; }
+        body { margin: 0; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; transition: 0.3s; }
+        
+        /* --- AUTH SCREEN --- */
+        #auth-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 24px; }
+        .auth-card { background: var(--surface); padding: 2.5rem; border-radius: 24px; width: 100%; max-width: 380px; border: 1px solid var(--border); text-align: center; }
+        input { width: 100%; padding: 14px; margin: 8px 0; border-radius: 12px; border: 1px solid var(--border); background: #030712; color: white; outline: none; font-size: 16px; transition: 0.2s; }
+        input:focus { border-color: var(--primary); }
+        .btn-p { background: var(--primary); color: #fff; border: none; padding: 16px; width: 100%; border-radius: 12px; font-weight: 700; cursor: pointer; margin-top: 16px; transition: 0.2s; }
+        .btn-p:active { opacity: 0.8; }
+
+        /* --- NAVIGATION --- */
+        .sidebar { position: fixed; left: -300px; top: 0; bottom: 0; width: 280px; background: var(--surface); z-index: 1000; transition: 0.3s ease; padding: 2rem 1.5rem; border-right: 1px solid var(--border); }
+        .sidebar.active { left: 0; }
+        .nav-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; border-radius: 12px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; font-weight: 600; margin-bottom: 5px; }
+        .nav-item.active { background: rgba(255,255,255,0.05); color: var(--primary); }
+
+        .top-bar { height: 70px; display: flex; align-items: center; padding: 0 24px; background: var(--bg); border-bottom: 1px solid var(--border); }
+        .main-content { padding: 20px; height: calc(100vh - 70px); overflow-y: auto; }
+        .page { display: none; max-width: 480px; margin: 0 auto; animation: fadeIn 0.3s ease; }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* --- CLASSY CARDS --- */
+        .card { background: var(--surface); border: 1px solid var(--border); padding: 24px; border-radius: 20px; margin-bottom: 16px; }
+        .label { font-size: 11px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; display: block; }
+        .val-big { font-size: 32px; font-weight: 700; color: #fff; }
+        
+        .asset-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+        .asset-row:last-child { border: none; }
+
+        /* --- CHART & PILLS --- */
+        .chart-container { height: 200px; width: 100%; border-radius: 20px; overflow: hidden; background: #000; margin: 16px 0; position: relative; border: 1px solid var(--border); }
+        #chart-line { fill: none; stroke-width: 3; transition: stroke 0.3s; }
+        #chart-fill { transition: fill 0.3s; }
+        .pct-overlay { position: absolute; top: 16px; right: 20px; font-size: 20px; font-weight: 700; }
+
+        .pill { padding: 10px 18px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); cursor: pointer; font-size: 13px; font-weight: 600; transition: 0.2s; }
+        .pill.active { background: #fff; color: #000; border-color: #fff; }
+
+        /* --- MUTATION HISTORY --- */
+        .hist-item { display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid var(--border); }
+        .hist-val { font-size: 16px; font-weight: 700; }
+        .hist-val.plus { color: var(--accent); }
+        .hist-val.minus { color: var(--danger); }
+
+        .slide-out { opacity: 0; transform: scale(0.98); }
+        
+        /* Info tambahan */
+        .info-text { font-size: 12px; color: var(--text-muted); margin-top: 5px; text-align: center; }
+        
+        /* Toast Notification */
+        #toast { position: fixed; bottom: 30px; left: 20px; right: 20px; background: var(--surface); border: 1px solid var(--primary); border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); transform: translateY(200px); transition: 0.3s; z-index: 10000; max-width: 400px; margin: 0 auto; }
+        #toast.show { transform: translateY(0); }
+        .toast-title { font-weight: 700; margin-bottom: 8px; color: var(--primary); }
+        .toast-detail { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; }
+    </style>
+</head>
+<body class="theme-crypto">
+
+    <!-- LOGIN SCREEN -->
+    <div id="auth-overlay">
+        <div class="auth-card">
+            <h1 id="auth-title" style="font-size:32px; font-weight:800; letter-spacing:-1.5px; margin:0">ELITE</h1>
+            <p id="auth-desc" style="color:var(--text-muted); margin-bottom: 24px; font-size: 14px;">Trading simulation, version 1.109</p>
+            <input type="text" id="af-u" placeholder="Username">
+            <input type="password" id="af-p" placeholder="Password">
+            <button class="btn-p" id="btn-auth-main" onclick="doAuth()">Sign In</button>
+            <button style="background:transparent; border:none; color:var(--text-muted); margin-top:12px; cursor:pointer; font-size:13px" onclick="swAuth()" id="btn-auth-switch">Create an account</button>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast">
+        <div class="toast-title" id="toast-title">Transaction Success</div>
+        <div id="toast-content"></div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar" id="side">
+        <h2 style="font-weight: 800; margin-bottom: 30px; letter-spacing:-1px">Market Editor</h2>
+        <button class="nav-item active" onclick="nav('home', this)">Dashboard</button>
+        <button class="nav-item" onclick="nav('invest', this)">Live Market</button>
+        <button class="nav-item" onclick="nav('tukar', this)">Rewards</button>
+        <button class="btn-p" style="background:#ef4444; margin-top: auto;" onclick="location.reload()">Logout</button>
+    </div>
+
+    <!-- TOP BAR -->
+    <div class="top-bar">
+        <div onclick="tSide()" style="cursor:pointer; padding:8px; font-size:20px">☰</div>
+        <div style="margin-left:auto; text-align:right">
+            <span class="label" style="margin:0">Balance</span>
+            <span style="font-weight:700; color:var(--primary); font-size: 20px;">🪙 <span id="val-s">0</span></span>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <!-- DASHBOARD -->
+        <div id="p-home" class="page active">
+            <h3 style="font-weight:700; margin-bottom: 20px;">Dashboard</h3>
+            <div class="card">
+                <span class="label">Trader</span>
+                <span id="u-nm" style="font-weight: 700; color:#fff">-</span>
+            </div>
+            
+            <div class="card">
+                <span class="label">Asset Allocation</span>
+                <div class="asset-row"><span>Crypto</span><span class="asset-val" id="port-crypto">0</span></div>
+                <div class="asset-row"><span>Stocks</span><span class="asset-val" id="port-stocks">0</span></div>
+                <div class="asset-row"><span>Gold</span><span class="asset-val" id="port-gold">0</span></div>
+                <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);">
+                    <span class="label">Total Asset Value</span>
+                    <span class="val-big" id="val-i-home" style="color:var(--accent)">0</span>
+                </div>
+            </div>
+
+            <span class="label" style="margin-bottom: 10px;">Transactions</span>
+            <div class="card" style="padding: 0;">
+                <div id="hist-list">
+                    <p style="color:var(--text-muted); text-align:center; font-size: 12px; padding: 20px;">No history.</p>
+                </div>
+            </div>
+
+            <button class="btn-p" style="background:var(--accent)" onclick="daily()">Daily Check-in (+500)</button>
+        </div>
+
+        <!-- MARKET -->
+        <div id="p-invest" class="page">
+            <div style="display:flex; gap:10px; margin-bottom:16px; overflow-x:auto">
+                <div class="pill active" onclick="setAsset('CRYPTO', 0.40, this)">Crypto</div>
+                <div class="pill" onclick="setAsset('STOCKS', 0.12, this)">Stocks</div>
+                <div class="pill" onclick="setAsset('GOLD', 0.06, this)">Gold</div>
+            </div>
+
+            <div class="chart-container" id="c-cont">
+                <div id="pct" class="pct-overlay" style="color:var(--accent)">+0.00%</div>
+                <svg viewBox="0 0 400 200" style="width:100%; height:100%"><path id="chart-fill"></path><path id="chart-line"></path></svg>
+            </div>
+
+            <div class="card" id="i-card" style="transition:0.3s">
+                <span id="asset-feature" style="font-size: 10px; color: var(--primary); font-weight: 700; margin-bottom: 8px; display: block;">MARKET ACTIVE</span>
+                <span class="label">Price per Unit (<span id="cur-asset-nm">CRYPTO</span>)</span>
+                <span id="val-i-invest" style="font-size:32px; font-weight:700; color:var(--accent)">0</span>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:24px">
+                    <div style="grid-column: span 2">
+                        <input type="number" id="in-buy" placeholder="Masukkan jumlah RUPIAH..." min="0">
+                        <div class="info-text" id="unit-info">💡 Masukkan jumlah untuk melihat unit</div>
+                    </div>
+                    <button class="btn-p" onclick="trade('B')">Buy</button>
+                    <button class="btn-p" style="background:transparent; border:1px solid var(--border); color:#fff" onclick="trade('S')">Sell</button>
+                    <button class="btn-p" style="grid-column: span 2; background:var(--danger); margin-top: 4px;" onclick="trade('SA')">Sell All Position</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- REWARDS -->
+        <div id="p-tukar" class="page">
+            <h3 style="font-weight:700; margin-bottom: 20px;">Rewards</h3>
+            <div class="card" style="text-align:center">
+                <p style="color:var(--text-muted); font-size:14px; margin-bottom:20px;">Redeem 100k coins for Certification.</p>
+                <button class="btn-p" onclick="tukar()">Redeem Certificate</button>
+                <div id="nota" style="margin-top:20px; font-family:monospace; font-size:13px; background:#000; padding:15px; border-radius:12px; display:none"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isLoginMode = true, user = null, prices = {CRYPTO:450000000, STOCKS:8500, GOLD:1250000}, cData = Array(30).fill(450000000);
+        let curAsset = 'CRYPTO', curRisk = 0.40, divTimer = 0;
+        let toastTimer = null;
+
+        function swAuth() {
+            isLoginMode = !isLoginMode;
+            document.getElementById('auth-title').innerText = isLoginMode ? "WELCOME" : "CREATE";
+            document.getElementById('btn-auth-main').innerText = isLoginMode ? "Sign In" : "Create Account";
+            document.getElementById('btn-auth-switch').innerText = isLoginMode ? "Create an account" : "Back to Sign In";
+        }
+
+        function doAuth() {
+            const u = document.getElementById('af-u').value.trim(), p = document.getElementById('af-p').value, key = 'E_'+u;
+            if(!u || !p) return;
+            if(!isLoginMode) {
+                if(localStorage.getItem(key)) return alert("User exists!");
+                localStorage.setItem(key, JSON.stringify({u:u, p:p, s:10000000, i_crypto:0.001, i_stocks:0, i_gold:0, l:""}));
+                alert("Account created! Dapat 0.001 BTC (Rp 450rb)"); swAuth();
+            } else {
+                let d = JSON.parse(localStorage.getItem(key));
+                if(d && d.p === p) {
+                    user = d; user.s = Number(user.s); 
+                    document.getElementById('auth-overlay').style.display='none';
+                    document.getElementById('u-nm').innerText = user.u;
+                    upd(); loop();
+                    
+                    // Tambah event listener untuk input
+                    document.getElementById('in-buy').addEventListener('input', updateUnitInfo);
+                } else alert("Invalid credentials!");
+            }
+        }
+
+        function showToast(title, message, isSuccess = true) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-title').innerText = title;
+            document.getElementById('toast-title').style.color = isSuccess ? 'var(--accent)' : 'var(--danger)';
+            document.getElementById('toast-content').innerHTML = message;
+            toast.classList.add('show');
+            
+            if(toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 4000);
+        }
+
+        function formatRupiah(angka) {
+            return 'Rp ' + Math.floor(angka).toLocaleString('id-ID');
+        }
+
+        function formatUnit(unit, asset) {
+            if(asset === 'CRYPTO') {
+                return unit.toFixed(8) + ' BTC';
+            } else if(asset === 'GOLD') {
+                return unit.toFixed(4) + ' gram';
+            } else {
+                return unit.toFixed(2) + ' lembar';
+            }
+        }
+
+        function updateUnitInfo() {
+            let rupiah = parseFloat(document.getElementById('in-buy').value) || 0;
+            let units = rupiah / prices[curAsset];
+            document.getElementById('unit-info').innerHTML = `💡 ${formatRupiah(rupiah)} = ${formatUnit(units, curAsset)} @ ${formatRupiah(prices[curAsset])}/unit`;
+        }
+
+        function upd() {
+            if(!user) return;
+            document.getElementById('val-s').innerText = Math.floor(user.s).toLocaleString('id-ID');
+            document.getElementById('port-crypto').innerText = formatRupiah(user.i_crypto * prices.CRYPTO);
+            document.getElementById('port-stocks').innerText = formatRupiah(user.i_stocks * prices.STOCKS);
+            document.getElementById('port-gold').innerText = formatRupiah(user.i_gold * prices.GOLD);
+            
+            let totalI = (user.i_crypto*prices.CRYPTO) + (user.i_stocks*prices.STOCKS) + (user.i_gold*prices.GOLD);
+            document.getElementById('val-i-home').innerText = formatRupiah(totalI);
+            document.getElementById('val-i-invest').innerText = formatRupiah(prices[curAsset]);
+            localStorage.setItem('E_'+user.u, JSON.stringify(user));
+            
+            // Update unit info
+            updateUnitInfo();
+        }
+
+        function setAsset(n, r, el) {
+            const cont = document.getElementById('c-cont'), card = document.getElementById('i-card');
+            cont.classList.add('slide-out'); card.classList.add('slide-out');
+            setTimeout(() => {
+                curAsset = n; curRisk = r; 
+                document.body.className = 'theme-' + n.toLowerCase();
+                document.getElementById('cur-asset-nm').innerText = n;
+                document.querySelectorAll('.pill').forEach(p => p.classList.remove('active')); el.classList.add('active');
+                document.getElementById('asset-feature').innerText = n === 'CRYPTO' ? "MARKET: HIGH VOLATILITY" : (n === 'STOCKS' ? "MARKET: DIVIDEND YIELD" : "MARKET: STABLE VALUE");
+                cData = Array(30).fill(prices[n]);
+                cont.classList.remove('slide-out'); card.classList.remove('slide-out'); upd();
+            }, 250);
+        }
+
+        // Fungsi trade dengan notifikasi
+        function trade(type) {
+            let k = 'i_' + curAsset.toLowerCase(); // i_crypto, i_stocks, i_gold
+            let rupiah = parseFloat(document.getElementById('in-buy').value) || 0;
+            
+            if(type === 'B') {
+                if(rupiah <= 0) {
+                    showToast('Error', 'Masukkan jumlah RUPIAH yang valid!', false);
+                    return;
+                }
+                
+                // Hitung unit yang bisa dibeli
+                let units = rupiah / prices[curAsset];
+                
+                if(rupiah <= user.s) {
+                    user.s -= rupiah; // kurangi saldo (dalam rupiah)
+                    user[k] += units; // tambah unit aset
+                    
+                    // Notifikasi
+                    let msg = `
+                        <div class="toast-detail"><span>Jumlah:</span> <span>${formatRupiah(rupiah)}</span></div>
+                        <div class="toast-detail"><span>Dapat:</span> <span>${formatUnit(units, curAsset)}</span></div>
+                        <div class="toast-detail"><span>Harga/unit:</span> <span>${formatRupiah(prices[curAsset])}</span></div>
+                        <div class="toast-detail"><span>Sisa saldo:</span> <span>${formatRupiah(user.s)}</span></div>
+                    `;
+                    showToast('✅ BERHASIL MEMBELI', msg, true);
+                    
+                    addHist('BUY', rupiah, curAsset + ' (' + formatUnit(units, curAsset) + ')');
+                    upd();
+                } else {
+                    showToast('❌ GAGAL', `Saldo tidak cukup!<br>Saldo: ${formatRupiah(user.s)}<br>Butuh: ${formatRupiah(rupiah)}`, false);
+                }
+            } 
+            else if(type === 'S') {
+                if(rupiah <= 0) {
+                    showToast('Error', 'Masukkan jumlah RUPIAH yang valid!', false);
+                    return;
+                }
+                
+                // Hitung unit yang akan dijual berdasarkan rupiah yang dimasukkan
+                let unitsToSell = rupiah / prices[curAsset];
+                let nilaiJual = unitsToSell * prices[curAsset];
+                
+                if(unitsToSell <= user[k]) {
+                    let gain = nilaiJual;
+                    // Fee 0.5% untuk Gold
+                    if(curAsset === 'GOLD') gain *= 0.995;
+                    
+                    user.s += gain;
+                    user[k] -= unitsToSell;
+                    
+                    // Notifikasi
+                    let msg = `
+                        <div class="toast-detail"><span>Jual:</span> <span>${formatUnit(unitsToSell, curAsset)}</span></div>
+                        <div class="toast-detail"><span>Dapat:</span> <span>${formatRupiah(gain)}</span></div>
+                        ${curAsset === 'GOLD' ? '<div class="toast-detail"><span>Fee 0.5%:</span> <span>' + formatRupiah(nilaiJual * 0.005) + '</span></div>' : ''}
+                        <div class="toast-detail"><span>Saldo akhir:</span> <span>${formatRupiah(user.s)}</span></div>
+                    `;
+                    showToast('💰 BERHASIL MENJUAL', msg, true);
+                    
+                    addHist('SELL', gain, curAsset + ' (' + formatUnit(unitsToSell, curAsset) + ')');
+                    upd();
+                } else {
+                    let nilaiUnit = user[k] * prices[curAsset];
+                    showToast('❌ GAGAL', `Unit tidak cukup!<br>Nilai unit kamu: ${formatRupiah(nilaiUnit)}<br>Coba jual lebih sedikit`, false);
+                }
+            } 
+            else if(type === 'SA') {
+                if(user[k] > 0) {
+                    let units = user[k];
+                    let nilaiJual = units * prices[curAsset];
+                    let gain = nilaiJual;
+                    if(curAsset === 'GOLD') gain *= 0.995;
+                    
+                    // Notifikasi sebelum dijual
+                    let msg = `
+                        <div class="toast-detail"><span>Jual semua:</span> <span>${formatUnit(units, curAsset)}</span></div>
+                        <div class="toast-detail"><span>Nilai:</span> <span>${formatRupiah(nilaiJual)}</span></div>
+                        ${curAsset === 'GOLD' ? '<div class="toast-detail"><span>Fee 0.5%:</span> <span>' + formatRupiah(nilaiJual * 0.005) + '</span></div>' : ''}
+                        <div class="toast-detail"><span>Diterima:</span> <span>${formatRupiah(gain)}</span></div>
+                    `;
+                    
+                    addHist('SELL ALL', gain, curAsset + ' (' + formatUnit(units, curAsset) + ')');
+                    user.s += gain;
+                    user[k] = 0;
+                    
+                    showToast('💰 MENJUAL SEMUA', msg, true);
+                    upd();
+                }
+            }
+            document.getElementById('in-buy').value = "";
+            updateUnitInfo();
+        }
+
+        function loop() {
+            setInterval(() => {
+                if(!user) return;
+                
+                // Volatilitas lebih realistis
+                let chg;
+                if(curAsset === 'CRYPTO') {
+                    chg = (Math.random() * 0.08) - 0.04; // -4% sampai +4%
+                    if(Math.random() > 0.98) chg = (Math.random() > 0.5) ? 0.15 : -0.12; // Kadang pump/dump 15%
+                } else if(curAsset === 'STOCKS') {
+                    chg = (Math.random() * 0.03) - 0.015; // -1.5% sampai +1.5%
+                } else {
+                    chg = (Math.random() * 0.01) - 0.005; // -0.5% sampai +0.5%
+                }
+                
+                prices[curAsset] *= (1 + chg);
+                
+                // Aset lain bergerak sedikit
+                ['CRYPTO', 'STOCKS', 'GOLD'].forEach(a => { 
+                    if(a !== curAsset) {
+                        let smallChg = (Math.random()*0.002 - 0.001);
+                        prices[a] *= (1 + smallChg);
+                    }
+                });
+                
+                // Dividen untuk Stocks
+                if(curAsset === 'STOCKS' && user.i_stocks > 0) {
+                    divTimer++; 
+                    if(divTimer >= 30) { 
+                        let d = (user.i_stocks * prices.STOCKS) * 0.02; 
+                        user.s += d; 
+                        addHist('DIVIDEN', d, ''); 
+                        showToast('📈 DIVIDEN', `Anda mendapat dividen ${formatRupiah(d)}`, true);
+                        divTimer = 0; 
+                    }
+                }
+                
+                upd();
+                const b = document.getElementById('pct'); 
+                b.innerText = (chg*100).toFixed(2) + "%";
+                b.style.color = chg >= 0 ? "var(--accent)" : "var(--danger)";
+                
+                cData.push(prices[curAsset]); 
+                if(cData.length > 30) cData.shift();
+                drawChart(chg >= 0);
+            }, 1000);
+        }
+
+        function drawChart(pos) {
+            const l = document.getElementById('chart-line'), f = document.getElementById('chart-fill');
+            const max = Math.max(...cData), min = Math.min(...cData), r = (max - min) || 1;
+            let pts = cData.map((v, i) => `${(i/29)*400},${200-((v-min)/r)*180}`).join(' ');
+            l.setAttribute('d', 'M ' + pts); l.style.stroke = "var(--primary)";
+            f.setAttribute('d', `M 0,200 L ${pts} L 400,200 Z`); f.style.fill = "var(--chart-bg)";
+        }
+
+        function addHist(t, a, asset) {
+            const l = document.getElementById('hist-list');
+            if(l.querySelector('p')) l.innerHTML = '';
+            const plus = (t === 'SELL' || t === 'SELL ALL' || t === 'DAILY' || t === 'DIVIDEN');
+            l.innerHTML = `<div class="hist-item"><div><b style="font-size:13px">${t} ${asset}</b></div><div class="hist-val ${plus?'plus':'minus'}">${plus?'+':'-'}${formatRupiah(a)}</div></div>` + l.innerHTML;
+            if(l.children.length > 5) l.lastElementChild.remove();
+        }
+
+        function tSide() { document.getElementById('side').classList.toggle('active'); }
+        function nav(t, b) { document.querySelectorAll('.page, .nav-item').forEach(x => x.classList.remove('active')); document.getElementById('p-'+t).classList.add('active'); b.classList.add('active'); if(window.innerWidth < 768) tSide(); }
+        function daily() { let t = new Date().toDateString(); if(user.l === t) return showToast('Daily Check-in', 'Sudah claim hari ini! Kembali besok!', false); user.s += 500; user.l = t; upd(); addHist('DAILY', 500, ''); showToast('✅ DAILY CHECK-IN', `Dapat ${formatRupiah(500)}`, true); }
+        function tukar() { if(user.s < 100000) return showToast('Gagal', 'Koin Kurang! Butuh Rp 100.000', false); user.s -= 100000; upd(); document.getElementById('nota').style.display='block'; document.getElementById('nota').innerText = "CERT-ID: #" + Math.floor(Math.random()*9999); showToast('🎓 SERTIFIKAT', 'Selamat! Anda mendapatkan sertifikat trader!', true); }
+    </script>
+</body>
+</html>
